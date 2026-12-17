@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: yourschoolerp-api
+    runtime: node
+    plan: free
+    buildCommand: cd backend && npm ci --omit=dev
+    startCommand: cd backend && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: APP_NAME
+        value: YourSchoolERP
+      - key: ADMIN_SUBDOMAIN
+        value: admin
+      - key: API_SUBDOMAIN
+        value: api
+      - key: AUTO_INDEX
+        value: "true"
+      - key: SWAGGER_ENABLED
+        value: "false"
+      - key: BCRYPT_SALT_ROUNDS
+        value: "10"
+      - key: MONGODB_URI
+        sync: false
+      - key: TRUSTED_BASE_DOMAINS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: PLATFORM_JWT_ACCESS_SECRET
+        generateValue: true
+      - key: PLATFORM_JWT_REFRESH_SECRET
+        generateValue: true
+      - key: SEED_SUPER_ADMIN_EMAIL
+        value: superadmin@yourschoolerp.com
+      - key: SEED_SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_SUPER_ADMIN_NAME
+        value: Platform Super Admin

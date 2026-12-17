@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables (keep .env.example)
+.env
+**/.env
+.env.local
+**/.env.local
+.env.*.local
+!**/.env.example
+
+# Build outputs
+dist/
+**/dist/
+coverage/
+**/coverage/
+
+# Uploaded runtime storage & logs
+backend/storage/
+*.log
+npm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db

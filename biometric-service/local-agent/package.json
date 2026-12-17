@@ -1,0 +1,10 @@
+{
+  "name": "sms-biometric-local-agent",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Lightweight outbound LAN sync agent for biometric attendance devices",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js"
+  }
+}
