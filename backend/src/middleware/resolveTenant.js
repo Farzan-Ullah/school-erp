@@ -22,6 +22,12 @@ export function extractDomainContext(hostname) {
   return { trusted: false, baseDomain: null, subdomain: null };
 }
 
+const SHARED_PAAS_SUFFIXES = ['.vercel.app', '.netlify.app', '.onrender.com', '.pages.dev', '.railway.app', '.fly.dev'];
+
+function isSharedPaasHost(hostname = '') {
+  return SHARED_PAAS_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
+}
+
 export async function resolveHostContext(req, _res, next) {
   try {
     const rawHost = req.headers.host || req.hostname || '';
@@ -37,15 +43,20 @@ export async function resolveHostContext(req, _res, next) {
       ? String(req.headers['x-tenant-subdomain']).trim().toLowerCase()
       : null;
 
-    // Allow api.<baseDomain> or localhost apex in dev/test to receive explicit subdomain header
-    if ((!resolvedSubdomain || resolvedSubdomain === env.API_SUBDOMAIN) && headerSubdomain) {
-      // Cross-check Origin header if browser sent one
+    // Allow api.<baseDomain>, shared PaaS hostnames, or localhost apex to receive explicit subdomain header
+    if ((!resolvedSubdomain || resolvedSubdomain === env.API_SUBDOMAIN || isSharedPaasHost(hostname)) && headerSubdomain) {
+      // Cross-check Origin header if browser sent one on a dedicated wildcard custom domain
       const origin = req.headers.origin;
       if (origin) {
         try {
           const originHost = stripPort(new URL(origin).host);
           const originInfo = extractDomainContext(originHost);
-          if (originInfo.subdomain && originInfo.subdomain !== env.API_SUBDOMAIN && originInfo.subdomain !== headerSubdomain) {
+          if (
+            !isSharedPaasHost(originHost) &&
+            originInfo.subdomain &&
+            originInfo.subdomain !== env.API_SUBDOMAIN &&
+            originInfo.subdomain !== headerSubdomain
+          ) {
             return next(forbidden('Origin subdomain mismatch', 'SUBDOMAIN_ORIGIN_MISMATCH'));
           }
         } catch {

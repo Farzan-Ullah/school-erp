@@ -17,21 +17,43 @@ export function isSingleOriginHost(hostname = window.location.hostname) {
   return SINGLE_ORIGIN_FREE_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
+function getPersistedSessionContext() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('sms_auth_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.accessToken) return null;
+    if (parsed.realm === 'platform') return ADMIN_SUBDOMAIN;
+    if (parsed.realm === 'tenant' && parsed.tenant?.subdomain) {
+      return String(parsed.tenant.subdomain).toLowerCase();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveFrontendContext(hostname = window.location.hostname) {
   const host = String(hostname).toLowerCase();
 
   // Support query/storage tenant switching on localhost & single-origin free cloud hosts (Vercel, Netlify, Render)
   if (isSingleOriginHost(host)) {
-    const queryTenant =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('tenant')
-        : null;
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const queryTenant = params ? params.get('tenant') : null;
     if (queryTenant && typeof window !== 'undefined') {
-      window.sessionStorage.setItem('dev_subdomain_override', queryTenant.trim().toLowerCase());
+      const normalizedQuery = queryTenant.trim().toLowerCase();
+      if (normalizedQuery === 'public') {
+        window.sessionStorage.removeItem('dev_subdomain_override');
+        return { realm: 'public', subdomain: null };
+      }
+      window.sessionStorage.setItem('dev_subdomain_override', normalizedQuery);
     }
+
     const override =
       queryTenant ||
-      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dev_subdomain_override') : null);
+      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dev_subdomain_override') : null) ||
+      getPersistedSessionContext();
 
     if (override) {
       const normalized = override.trim().toLowerCase();

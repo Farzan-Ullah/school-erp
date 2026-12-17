@@ -23,6 +23,9 @@
 ---
 
 ## Recent Deliverables Completed (Staff Attendance Payroll, CRUD/Profile/ID Cards & Analytics)
+- **Live Single-Origin Login & School Resolution Fixes (Vercel + Render Free Tier):**
+  - Backend: Added `GET /api/v1/public/resolve-school?q=...` in `public.routes.js` (resolves schools by subdomain slug or case-insensitive school name) and hardened `resolveTenant.js` with `SHARED_PAAS_SUFFIXES` / `isSharedPaasHost` so `X-Tenant-Subdomain` works seamlessly across shared PaaS origins without origin-mismatch errors.
+  - Frontend: Increased Axios `timeout` to `65000` ms in `apiClient.js` to survive Render Free cold starts, added `localStorage.sms_auth_session` fallback + `?tenant=public` reset in `tenantContext.js`, and updated `PublicRegisterPage.jsx` and `LoginPage.jsx` to resolve school names/codes via `/public/resolve-school`, clear stale session overrides when switching between School and Super Admin modes, and show a cold-start progress indicator.
 - **Free-Tier Cloud Deployment Readiness (Vercel + Render + MongoDB Atlas):**
   - Backend: Updated `env.js` (`AUTO_INDEX` default `true`, auto-trust `RENDER_EXTERNAL_HOSTNAME` / `RAILWAY_PUBLIC_DOMAIN`), `db.js` (`autoIndex` controlled by `AUTO_INDEX`), and added root `render.yaml` Blueprint for Render Free deployment.
   - Frontend: Updated `tenantContext.js` (`isSingleOriginHost`, free-host `?tenant=` + `sessionStorage` resolution for `*.vercel.app`, `*.netlify.app`, `*.onrender.com`), `PublicRegisterPage.jsx`, `LoginPage.jsx` (inline School Subdomain workspace selector on single-origin hosts), `tenantContext.test.js`, plus `frontend/vercel.json` and `frontend/public/_redirects` SPA rewrites.

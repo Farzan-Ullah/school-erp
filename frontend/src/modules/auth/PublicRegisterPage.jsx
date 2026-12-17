@@ -77,15 +77,26 @@ export function PublicRegisterPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <form
               className="flex items-center gap-1.5"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const sub = existingSubdomain.trim().toLowerCase();
-                if (!sub) return;
+                const raw = existingSubdomain.trim();
+                if (!raw) {
+                  toast.error('Enter your school code or name (e.g. greenfield)');
+                  return;
+                }
+                let resolvedSub = raw.toLowerCase();
+                try {
+                  const res = await apiClient.get('/public/resolve-school', { params: { q: raw } });
+                  resolvedSub = res.data.data.subdomain;
+                } catch (err) {
+                  toast.error('School not found', getErrorMessage(err));
+                  return;
+                }
                 if (isSingleOriginHost()) {
-                  window.sessionStorage.setItem('dev_subdomain_override', sub);
-                  window.location.href = `/login?tenant=${encodeURIComponent(sub)}`;
+                  window.sessionStorage.setItem('dev_subdomain_override', resolvedSub);
+                  window.location.href = `/login?tenant=${encodeURIComponent(resolvedSub)}`;
                 } else {
-                  window.location.href = buildSubdomainUrl(sub, '/login');
+                  window.location.href = buildSubdomainUrl(resolvedSub, '/login');
                 }
               }}
             >

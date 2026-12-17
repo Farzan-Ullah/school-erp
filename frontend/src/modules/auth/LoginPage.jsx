@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { GraduationCap, Shield } from 'lucide-react';
 import { apiClient, getErrorMessage } from '../../services/apiClient.js';
-import { setSession } from '../../app/authSlice.js';
+import { setSession, clearSession } from '../../app/authSlice.js';
 import { isSingleOriginHost, resolveFrontendContext } from '../../utils/tenantContext.js';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label } from '../../components/common/ui.jsx';
 import { useToast } from '../../hooks/useAppHooks.js';
@@ -19,17 +19,26 @@ const loginSchema = z.object({
 
 export function LoginPage() {
   const { realm, subdomain } = resolveFrontendContext();
+  const singleOrigin = isSingleOriginHost();
   const isPlatform = realm === 'platform';
-  const needsWorkspacePick = realm === 'public' && !subdomain;
-  const [workspaceInput, setWorkspaceInput] = useState('');
+  const showWorkspaceField = singleOrigin && !isPlatform;
+
+  const [workspaceInput, setWorkspaceInput] = useState(subdomain || '');
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const toast = useToast();
 
+  const effectivePreviewSubdomain = (workspaceInput || subdomain || '').trim().toLowerCase();
+
   const { data: branding } = useQuery({
-    queryKey: ['school-branding', subdomain],
-    queryFn: async () => (await apiClient.get('/school/branding')).data.data,
-    enabled: !isPlatform && Boolean(subdomain),
+    queryKey: ['school-branding', effectivePreviewSubdomain],
+    queryFn: async () =>
+      (
+        await apiClient.get('/school/branding', {
+          headers: effectivePreviewSubdomain ? { 'X-Tenant-Subdomain': effectivePreviewSubdomain } : {}
+        })
+      ).data.data,
+    enabled: !isPlatform && Boolean(effectivePreviewSubdomain) && /^[a-z0-9-]+$/.test(effectivePreviewSubdomain),
     retry: false
   });
 
@@ -42,25 +51,37 @@ export function LoginPage() {
   async function onSubmit(values) {
     try {
       let effectiveIsPlatform = isPlatform;
+      let resolvedSub = subdomain;
 
-      if (needsWorkspacePick) {
-        const cleanSub = workspaceInput.trim().toLowerCase();
-        if (!cleanSub) {
-          toast.error('Workspace required', 'Enter your school subdomain (or "admin" for Super Admin).');
+      if (!isPlatform && singleOrigin) {
+        const raw = workspaceInput.trim();
+        if (!raw) {
+          toast.error('School required', 'Enter your school subdomain or name (e.g. greenfield).');
           return;
         }
-        window.sessionStorage.setItem('dev_subdomain_override', cleanSub);
-        effectiveIsPlatform = cleanSub === 'admin';
+        if (raw.toLowerCase() === 'admin') {
+          window.sessionStorage.setItem('dev_subdomain_override', 'admin');
+          effectiveIsPlatform = true;
+          resolvedSub = 'admin';
+        } else {
+          const lookupRes = await apiClient.get('/public/resolve-school', { params: { q: raw } });
+          resolvedSub = lookupRes.data.data.subdomain;
+          window.sessionStorage.setItem('dev_subdomain_override', resolvedSub);
+        }
       }
 
       if (effectiveIsPlatform) {
-        const res = await apiClient.post('/platform/auth/login', values);
+        const res = await apiClient.post('/platform/auth/login', values, {
+          headers: singleOrigin ? { 'X-Tenant-Subdomain': 'admin' } : {}
+        });
         const { accessToken, refreshToken, user } = res.data.data;
         dispatch(setSession({ realm: 'platform', accessToken, refreshToken, user }));
         toast.success('Welcome back', 'Signed in to Super Admin Console.');
         navigate('/platform/dashboard');
       } else {
-        const res = await apiClient.post('/auth/login', values);
+        const res = await apiClient.post('/auth/login', values, {
+          headers: singleOrigin && resolvedSub ? { 'X-Tenant-Subdomain': resolvedSub } : {}
+        });
         const { accessToken, refreshToken, user, tenant, roles, permissions } = res.data.data;
         dispatch(setSession({ realm: 'tenant', accessToken, refreshToken, user, tenant, roles, permissions }));
         toast.success('Signed in', `Welcome to ${tenant.name}`);
@@ -92,20 +113,18 @@ export function LoginPage() {
           <CardDescription>
             {isPlatform
               ? 'Sign in to manage schools, subscriptions, and platform settings'
-              : needsWorkspacePick
-              ? 'Enter your school subdomain and credentials to sign in'
-              : `Sign in to ${subdomain || 'your school'} portal`}
+              : `Sign in to ${branding?.name || subdomain || 'your school'} portal`}
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            {needsWorkspacePick && (
+            {showWorkspaceField && (
               <div className="space-y-1">
-                <Label htmlFor="workspaceCode">School Subdomain (or &quot;admin&quot;)</Label>
+                <Label htmlFor="workspaceCode">School Code / Name</Label>
                 <Input
                   id="workspaceCode"
-                  placeholder="e.g. sunrise or greenfield"
+                  placeholder="e.g. greenfield or Green Field"
                   value={workspaceInput}
                   onChange={(e) => setWorkspaceInput(e.target.value)}
                 />
@@ -132,20 +151,43 @@ export function LoginPage() {
             </div>
 
             <Button type="submit" className="w-full" loading={isSubmitting}>
-              Sign In
+              {isSubmitting ? 'Signing in...' : 'Sign In'}
             </Button>
 
-            {isSingleOriginHost() && (
-              <div className="border-t pt-3 text-center">
+            {isSubmitting && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                Waking up free server if idle (may take 30–50 seconds on first request)...
+              </p>
+            )}
+
+            {singleOrigin && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
                 <button
                   type="button"
                   onClick={() => {
+                    dispatch(clearSession());
                     window.sessionStorage.removeItem('dev_subdomain_override');
-                    window.location.href = '/';
+                    window.location.href = '/?tenant=public';
                   }}
-                  className="text-xs text-muted-foreground hover:text-foreground underline"
+                  className="text-muted-foreground hover:text-foreground underline"
                 >
-                  Switch workspace / Register a new school
+                  Register / Home
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch(clearSession());
+                    if (isPlatform) {
+                      window.sessionStorage.removeItem('dev_subdomain_override');
+                      window.location.href = '/login?tenant=public';
+                    } else {
+                      window.sessionStorage.setItem('dev_subdomain_override', 'admin');
+                      window.location.href = '/login?tenant=admin';
+                    }
+                  }}
+                  className="text-primary hover:underline"
+                >
+                  {isPlatform ? 'Switch to School Login' : 'Super Admin Login'}
                 </button>
               </div>
             )}

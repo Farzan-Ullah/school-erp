@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.1] - 2026-12-17 (Live Vercel + Render School Login Fixes)
+
+### Added
+- **Public School Resolver (`backend/src/modules/platform/public.routes.js`)**:
+  - Added `GET /api/v1/public/resolve-school?q=...` to resolve active/trial schools by exact subdomain, normalized slug, or case-insensitive school name before navigating or logging in.
+
+### Changed
+- **Shared PaaS Tenant Context (`backend/src/middleware/resolveTenant.js`)**:
+  - Added shared PaaS hostname recognition (`isSharedPaasHost`) so `X-Tenant-Subdomain` remains allowed across `.vercel.app`, `.netlify.app`, `.onrender.com`, `.railway.app`, and `.pages.dev`.
+- **Single-Origin Login & Cold-Start Resilience (`frontend/src/services/apiClient.js`, `tenantContext.js`, `LoginPage.jsx`, `PublicRegisterPage.jsx`)**:
+  - Increased API timeout from `20s` to `65s` in `apiClient.js` to accommodate Render Free cold starts.
+  - Added `localStorage` persisted-session fallback and `?tenant=public` reset in `tenantContext.js`.
+  - Updated `LoginPage.jsx` and `PublicRegisterPage.jsx` to resolve school codes or school names before `POST /auth/login`, reset stale `admin` / previous tenant sessions when switching workspaces, and display a cold-start notice during login.
+
 ## [1.5.0] - 2026-12-17 (Free-Tier Cloud Deployment Readiness)
 
 ### Added
