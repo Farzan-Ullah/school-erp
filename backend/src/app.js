@@ -81,7 +81,7 @@ export function createApp() {
   app.use('/api', globalLimiter);
 
   app.get('/health', (_req, res) => {
-    res.json({ success: true, status: 'ok', service: env.APP_NAME });
+    res.json({ success: true, status: 'ok', service: env.APP_NAME, dbReady: app.get('dbReady') ?? true });
   });
 
   if (env.SWAGGER_ENABLED) {
@@ -90,6 +90,17 @@ export function createApp() {
 
   // Tenant / Platform / Public host resolution on all /api/v1 routes
   const v1Router = express.Router();
+  v1Router.use(async (req, _res, next) => {
+    const readyPromise = req.app.get('readyPromise');
+    if (readyPromise) {
+      try {
+        await readyPromise;
+      } catch (err) {
+        return next(err);
+      }
+    }
+    return next();
+  });
   v1Router.use(resolveHostContext);
 
   v1Router.use('/public', publicRoutes);

@@ -50,12 +50,30 @@ const DEFAULT_PLANS = [
 ];
 
 export async function seedPlatformData() {
-  for (const perm of ALL_PERMISSIONS) {
-    await Permission.updateOne({ code: perm.code }, { $set: perm }, { upsert: true });
+  if (ALL_PERMISSIONS.length > 0) {
+    await Permission.bulkWrite(
+      ALL_PERMISSIONS.map((perm) => ({
+        updateOne: {
+          filter: { code: perm.code },
+          update: { $set: perm },
+          upsert: true
+        }
+      })),
+      { ordered: false }
+    );
   }
 
-  for (const plan of DEFAULT_PLANS) {
-    await SubscriptionPlan.updateOne({ code: plan.code }, { $set: plan }, { upsert: true });
+  if (DEFAULT_PLANS.length > 0) {
+    await SubscriptionPlan.bulkWrite(
+      DEFAULT_PLANS.map((plan) => ({
+        updateOne: {
+          filter: { code: plan.code },
+          update: { $set: plan },
+          upsert: true
+        }
+      })),
+      { ordered: false }
+    );
   }
 
   const standardPlan = await SubscriptionPlan.findOne({ code: 'standard' }).lean();

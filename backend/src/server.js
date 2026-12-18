@@ -8,10 +8,17 @@ import { seedPlatformData } from './database/seedPlatform.js';
 import { createApp } from './app.js';
 
 async function bootstrap() {
-  await connectDatabase();
-  await seedPlatformData();
-
   const app = createApp();
+  app.set('dbReady', false);
+
+  const readyPromise = (async () => {
+    await connectDatabase();
+    await seedPlatformData();
+    app.set('dbReady', true);
+    logger.info('Database and platform seed ready');
+  })();
+  app.set('readyPromise', readyPromise);
+
   const server = http.createServer(app);
 
   const io = new SocketIOServer(server, {
@@ -45,8 +52,13 @@ async function bootstrap() {
 
   app.set('io', io);
 
-  server.listen(env.PORT, () => {
+  server.listen(env.PORT, '0.0.0.0', () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, `${env.APP_NAME} backend listening`);
+  });
+
+  readyPromise.catch((err) => {
+    logger.error({ err }, 'Fatal startup error');
+    process.exit(1);
   });
 
   const shutdown = async (signal) => {
