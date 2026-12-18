@@ -59,9 +59,20 @@ import { RolesAndUsersPage } from '../modules/settings/RolesAndUsersPage.jsx';
 import { AuditLogsPage } from '../modules/settings/AuditLogsPage.jsx';
 
 function AuthGuard({ requiredRealm, children }) {
-  const { accessToken, realm } = useSelector((s) => s.auth);
+  const { accessToken, realm, tenant } = useSelector((s) => s.auth);
+  const ctx = resolveFrontendContext();
+  const loginTarget = ctx.subdomain ? `/login?tenant=${encodeURIComponent(ctx.subdomain)}` : '/login';
   if (!accessToken || realm !== requiredRealm) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={loginTarget} replace />;
+  }
+  if (
+    requiredRealm === 'tenant' &&
+    ctx.realm === 'tenant' &&
+    ctx.subdomain &&
+    tenant?.subdomain &&
+    ctx.subdomain !== tenant.subdomain
+  ) {
+    return <Navigate to={loginTarget} replace />;
   }
   return children;
 }

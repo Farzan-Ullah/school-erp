@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -45,12 +45,38 @@ export function EmployeeProfilePage() {
   const [docOpen, setDocOpen] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [photoSrc, setPhotoSrc] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['employee-profile', id, salaryMonth],
     queryFn: async () =>
       (await apiClient.get(`/employees/${id}/profile`, { params: { salaryMonth } })).data.data
   });
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    async function loadPhoto() {
+      if (!data?.photoUrl) {
+        setPhotoSrc('');
+        return;
+      }
+      try {
+        const cleanPath = data.photoUrl.replace('/api/v1', '');
+        const res = await apiClient.get(cleanPath, { responseType: 'blob' });
+        if (!active) return;
+        objectUrl = window.URL.createObjectURL(res.data);
+        setPhotoSrc(objectUrl);
+      } catch {
+        if (active) setPhotoSrc('');
+      }
+    }
+    loadPhoto();
+    return () => {
+      active = false;
+      if (objectUrl) window.URL.revokeObjectURL(objectUrl);
+    };
+  }, [data?.photoUrl]);
 
   const editForm = useForm();
   const leaveForm = useForm({ defaultValues: { leaveType: 'casual', totalDays: 1 } });
@@ -221,8 +247,8 @@ export function EmployeeProfilePage() {
             <Button size="icon" variant="outline"><ArrowLeft className="h-4 w-4" /></Button>
           </Link>
           <div className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border bg-muted font-semibold text-sm">
-            {data?.photoUrl ? (
-              <img src={`/api/v1${data.photoUrl.replace('/api/v1', '')}`} alt={emp.firstName} className="h-full w-full object-cover" />
+            {photoSrc ? (
+              <img src={photoSrc} alt={emp.firstName} className="h-full w-full object-cover" />
             ) : (
               `${emp.firstName?.[0] || ''}${emp.lastName?.[0] || ''}`.toUpperCase()
             )}

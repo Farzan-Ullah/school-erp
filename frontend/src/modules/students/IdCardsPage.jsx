@@ -33,6 +33,18 @@ export function IdCardsPage() {
     }
   }
 
+  async function onDownloadPdf() {
+    if (!generatedResult?.downloadUrl) return;
+    try {
+      const cleanPath = generatedResult.downloadUrl.replace('/api/v1', '');
+      const fileResp = await apiClient.get(cleanPath, { responseType: 'blob' });
+      const blobUrl = window.URL.createObjectURL(fileResp.data);
+      window.open(blobUrl, '_blank');
+    } catch (err) {
+      toast.error('Download failed', getErrorMessage(err));
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -85,16 +97,10 @@ export function IdCardsPage() {
               <span>
                 Ready: <strong>{generatedResult.count}</strong> ID cards generated.
               </span>
-              <a
-                href={`/api/v1${generatedResult.downloadUrl.replace('/api/v1', '')}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Button size="sm" variant="outline">
-                  <Download className="h-3.5 w-3.5" />
-                  Download PDF
-                </Button>
-              </a>
+              <Button size="sm" variant="outline" onClick={onDownloadPdf}>
+                <Download className="h-3.5 w-3.5" />
+                Download PDF
+              </Button>
             </div>
           )}
         </CardContent>
