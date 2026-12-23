@@ -13,6 +13,7 @@ import { User } from '../users/user.model.js';
 import { SchoolMembership } from '../users/schoolMembership.model.js';
 import { Student } from '../students/student.model.js';
 import { Employee } from '../employees/employee.model.js';
+import { File } from '../files/file.model.js';
 import { generateOpaqueToken, sha256, verifyPassword } from '../../utils/crypto.js';
 import { conflict, notFound, unauthorized } from '../../utils/AppError.js';
 import { recordPlatformAudit } from '../../services/audit.service.js';
@@ -150,6 +151,7 @@ export async function getPlatformDashboardStats() {
     expiringSubscriptions,
     paidRevenueAgg,
     mrrAgg,
+    storageAgg,
     recentTenants
   ] = await Promise.all([
     Tenant.countDocuments(),
@@ -181,6 +183,7 @@ export async function getPlatformDashboardStats() {
         }
       }
     ]),
+    File.aggregate([{ $group: { _id: null, total: { $sum: '$sizeBytes' } } }]),
     Tenant.find().sort({ createdAt: -1 }).limit(5).lean()
   ]);
 
@@ -196,7 +199,7 @@ export async function getPlatformDashboardStats() {
     expiringSubscriptions,
     monthlyRecurringRevenue: Math.round(mrrAgg[0]?.mrr || 0),
     totalPlatformRevenue: paidRevenueAgg[0]?.total || 0,
-    storageConsumptionBytes: 0,
+    storageConsumptionBytes: storageAgg[0]?.total || 0,
     recentTenants
   };
 }
@@ -214,7 +217,10 @@ export async function listTenants({ page = 1, limit = 20, status, search }) {
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
     Tenant.find(filter)
-      .populate({ path: 'currentSubscriptionId', populate: { path: 'planId', select: 'name code' } })
+      .populate({
+        path: 'currentSubscriptionId',
+        populate: { path: 'planId', select: 'name code monthlyPrice annualPrice currency' }
+      })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -222,8 +228,34 @@ export async function listTenants({ page = 1, limit = 20, status, search }) {
     Tenant.countDocuments(filter)
   ]);
 
+  const tenantIds = items.map((t) => t._id);
+  const [studentCounts, staffCounts] =
+    tenantIds.length > 0
+      ? await Promise.all([
+          Student.aggregate([
+            { $match: { tenantId: { $in: tenantIds }, isDeleted: false } },
+            { $group: { _id: '$tenantId', count: { $sum: 1 } } }
+          ]),
+          Employee.aggregate([
+            { $match: { tenantId: { $in: tenantIds }, isDeleted: false } },
+            { $group: { _id: '$tenantId', count: { $sum: 1 } } }
+          ])
+        ])
+      : [[], []];
+
+  const studentMap = new Map(studentCounts.map((s) => [String(s._id), s.count]));
+  const staffMap = new Map(staffCounts.map((s) => [String(s._id), s.count]));
+
+  const enrichedItems = items.map((t) => ({
+    ...t,
+    usage: {
+      studentCount: studentMap.get(String(t._id)) || 0,
+      staffCount: staffMap.get(String(t._id)) || 0
+    }
+  }));
+
   return {
-    items,
+    items: enrichedItems,
     meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) }
   };
 }
@@ -234,13 +266,29 @@ export async function getTenantDetails(id) {
     .lean();
   if (!tenant) throw notFound('School not found');
 
-  const [memberCount, subscriptions, payments] = await Promise.all([
+  const [memberCount, studentCount, staffCount, storageAgg, subscriptions, payments] = await Promise.all([
     SchoolMembership.countDocuments({ tenantId: tenant._id, status: 'active' }),
+    Student.countDocuments({ tenantId: tenant._id, isDeleted: false }, { bypassTenantScope: true }),
+    Employee.countDocuments({ tenantId: tenant._id, isDeleted: false }, { bypassTenantScope: true }),
+    File.aggregate([
+      { $match: { tenantId: tenant._id } },
+      { $group: { _id: null, total: { $sum: '$sizeBytes' } } }
+    ]),
     Subscription.find({ tenantId: tenant._id }).populate('planId', 'name code').sort({ createdAt: -1 }).lean(),
     PlatformPayment.find({ tenantId: tenant._id }).sort({ createdAt: -1 }).limit(20).lean()
   ]);
 
-  return { tenant, usage: { memberCount }, subscriptions, payments };
+  return {
+    tenant,
+    usage: {
+      memberCount,
+      studentCount,
+      staffCount,
+      storageUsedBytes: storageAgg[0]?.total || 0
+    },
+    subscriptions,
+    payments
+  };
 }
 
 export async function setTenantStatus({ id, status, reason = '', actorId, req }) {

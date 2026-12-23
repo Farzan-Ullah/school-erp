@@ -3,10 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, Plus, Search, Ban, CheckCircle } from 'lucide-react';
+import { Building2, Plus, Search, Ban, CheckCircle, Eye, ExternalLink } from 'lucide-react';
 import { apiClient, getErrorMessage } from '../../services/apiClient.js';
+import { buildSubdomainUrl } from '../../utils/tenantContext.js';
 import { useToast } from '../../hooks/useAppHooks.js';
 import { Badge, Button, Card, CardContent, EmptyState, Input, Label, Modal, Skeleton } from '../../components/common/ui.jsx';
+
+function formatBytes(bytes = 0) {
+  if (!bytes) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(1)} MB`;
+}
 
 const onboardSchema = z.object({
   schoolName: z.string().min(2),
@@ -24,8 +32,15 @@ export function PlatformSchoolsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedTenantId, setSelectedTenantId] = useState(null);
   const queryClient = useQueryClient();
   const toast = useToast();
+
+  const { data: selectedDetails, isLoading: detailsLoading } = useQuery({
+    queryKey: ['platform-tenant-detail', selectedTenantId],
+    queryFn: async () => (await apiClient.get(`/platform/tenants/${selectedTenantId}`)).data.data,
+    enabled: Boolean(selectedTenantId)
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['platform-tenants', search, statusFilter],
@@ -130,62 +145,110 @@ export function PlatformSchoolsPage() {
                   <tr>
                     <th className="px-4 py-3 font-medium">School</th>
                     <th className="px-4 py-3 font-medium">Subdomain</th>
-                    <th className="px-4 py-3 font-medium">Plan</th>
+                    <th className="px-4 py-3 font-medium">Plan &amp; Expiry</th>
                     <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Limits</th>
+                    <th className="px-4 py-3 font-medium">Usage vs Limits</th>
                     <th className="px-4 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {tenants.map((t) => (
-                    <tr key={t._id} className="hover:bg-muted/20">
-                      <td className="px-4 py-3">
-                        <p className="font-medium">{t.name}</p>
-                        <p className="text-xs text-muted-foreground">{t.email}</p>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">{t.subdomain}</td>
-                      <td className="px-4 py-3 text-xs">
-                        {t.currentSubscriptionId?.planId?.name || '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          variant={
-                            t.status === 'active'
-                              ? 'success'
-                              : t.status === 'trial'
-                                ? 'default'
-                                : 'destructive'
-                          }
-                        >
-                          {t.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {t.limitsSnapshot?.maxStudents} students · {t.limitsSnapshot?.maxStaff} staff
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {t.status === 'suspended' ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => statusMutation.mutate({ id: t._id, action: 'activate' })}
+                  {tenants.map((t) => {
+                    const sub = t.currentSubscriptionId;
+                    const endDate = sub?.endDate ? new Date(sub.endDate) : null;
+                    const daysLeft = endDate ? Math.ceil((endDate.getTime() - Date.now()) / 86400000) : null;
+                    return (
+                      <tr key={t._id} className="hover:bg-muted/20">
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{t.name}</p>
+                          <p className="text-xs text-muted-foreground">{t.email}</p>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <a
+                            href={buildSubdomainUrl(t.subdomain, '/login')}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-mono text-primary hover:underline"
                           >
-                            <CheckCircle className="h-3.5 w-3.5" />
-                            Activate
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => statusMutation.mutate({ id: t._id, action: 'suspend' })}
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                            Suspend
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                            {t.subdomain}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <p className="font-medium">
+                            {sub?.planId?.name || '—'}{' '}
+                            {sub?.billingCycle && (
+                              <span className="capitalize text-muted-foreground">({sub.billingCycle})</span>
+                            )}
+                          </p>
+                          {endDate && (
+                            <p className="text-[11px] text-muted-foreground">
+                              Exp: {endDate.toLocaleDateString()} ·{' '}
+                              {daysLeft >= 0 ? `${daysLeft}d left` : `Expired ${Math.abs(daysLeft)}d`}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-1">
+                            <Badge
+                              variant={
+                                t.status === 'active'
+                                  ? 'success'
+                                  : t.status === 'trial'
+                                    ? 'default'
+                                    : 'destructive'
+                              }
+                            >
+                              {t.status}
+                            </Badge>
+                            {sub?.status && (
+                              <span className="text-[10px] capitalize text-muted-foreground">
+                                Sub: {sub.status.replace('_', ' ')}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          <p>
+                            {t.usage?.studentCount ?? 0} / {t.limitsSnapshot?.maxStudents ?? 0} students
+                          </p>
+                          <p>
+                            {t.usage?.staffCount ?? 0} / {t.limitsSnapshot?.maxStaff ?? 0} staff
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedTenantId(t._id)}
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              Track Plan
+                            </Button>
+                            {t.status === 'suspended' ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => statusMutation.mutate({ id: t._id, action: 'activate' })}
+                              >
+                                <CheckCircle className="h-3.5 w-3.5" />
+                                Activate
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => statusMutation.mutate({ id: t._id, action: 'suspend' })}
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                                Suspend
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -264,6 +327,135 @@ export function PlatformSchoolsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(selectedTenantId)}
+        onClose={() => setSelectedTenantId(null)}
+        title={selectedDetails?.tenant?.name || 'School Subscription & Usage'}
+        description={
+          selectedDetails?.tenant
+            ? `${selectedDetails.tenant.subdomain}.yourschoolerp.com · ${selectedDetails.tenant.email}`
+            : 'Loading subscription details...'
+        }
+      >
+        {detailsLoading || !selectedDetails ? (
+          <Skeleton className="h-48 w-full" />
+        ) : (
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-4">
+              <div>
+                <p className="text-muted-foreground">Students</p>
+                <p className="mt-0.5 font-semibold">
+                  {selectedDetails.usage?.studentCount ?? 0} / {selectedDetails.tenant.limitsSnapshot?.maxStudents ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Staff</p>
+                <p className="mt-0.5 font-semibold">
+                  {selectedDetails.usage?.staffCount ?? 0} / {selectedDetails.tenant.limitsSnapshot?.maxStaff ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Portal Users</p>
+                <p className="mt-0.5 font-semibold">{selectedDetails.usage?.memberCount ?? 0}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Storage</p>
+                <p className="mt-0.5 font-semibold">
+                  {formatBytes(selectedDetails.usage?.storageUsedBytes || 0)} /{' '}
+                  {formatBytes(selectedDetails.tenant.limitsSnapshot?.maxStorageBytes || 0)}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-semibold">Subscription History</p>
+              {selectedDetails.subscriptions?.length ? (
+                <div className="max-h-40 overflow-y-auto rounded-md border">
+                  <table className="w-full text-left">
+                    <thead className="border-b bg-muted/40 text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Plan</th>
+                        <th className="px-3 py-2 font-medium">Cycle</th>
+                        <th className="px-3 py-2 font-medium">Amount</th>
+                        <th className="px-3 py-2 font-medium">Ends</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {selectedDetails.subscriptions.map((s) => (
+                        <tr key={s._id}>
+                          <td className="px-3 py-2 font-medium">{s.planId?.name || '—'}</td>
+                          <td className="px-3 py-2 capitalize">{s.billingCycle}</td>
+                          <td className="px-3 py-2">
+                            {s.currency} {s.amount}
+                          </td>
+                          <td className="px-3 py-2 text-muted-foreground">
+                            {new Date(s.endDate).toLocaleDateString()}
+                          </td>
+                          <td className="px-3 py-2 capitalize">{s.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-muted-foreground">No subscription records yet.</p>
+              )}
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-semibold">Recent SaaS Payments</p>
+              {selectedDetails.payments?.length ? (
+                <div className="max-h-36 overflow-y-auto rounded-md border">
+                  <table className="w-full text-left">
+                    <thead className="border-b bg-muted/40 text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Invoice #</th>
+                        <th className="px-3 py-2 font-medium">Date</th>
+                        <th className="px-3 py-2 font-medium">Amount</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {selectedDetails.payments.map((p) => (
+                        <tr key={p._id}>
+                          <td className="px-3 py-2 font-mono">{p.invoiceNumber}</td>
+                          <td className="px-3 py-2 text-muted-foreground">
+                            {new Date(p.paidAt || p.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="px-3 py-2">
+                            {p.currency} {p.amount}
+                          </td>
+                          <td className="px-3 py-2 capitalize">{p.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-muted-foreground">No SaaS payments recorded for this school yet.</p>
+              )}
+            </div>
+
+            <div className="flex justify-between pt-2">
+              <a
+                href={buildSubdomainUrl(selectedDetails.tenant.subdomain, '/login')}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button type="button" size="sm" variant="outline">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open School Portal
+                </Button>
+              </a>
+              <Button type="button" size="sm" onClick={() => setSelectedTenantId(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

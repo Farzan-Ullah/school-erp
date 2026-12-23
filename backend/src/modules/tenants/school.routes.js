@@ -9,6 +9,10 @@ import { TenantRepository } from '../../repositories/TenantRepository.js';
 import { SchoolSettings } from './schoolSettings.model.js';
 import { AuditLog } from './auditLog.model.js';
 import { Tenant } from './tenant.model.js';
+import { Subscription } from '../subscriptions/subscription.model.js';
+import { SubscriptionPlan } from '../subscriptions/subscriptionPlan.model.js';
+import { PlatformPayment } from '../subscriptions/platformPayment.model.js';
+import { File } from '../files/file.model.js';
 import { SchoolMembership } from '../users/schoolMembership.model.js';
 import { Role } from '../roles/role.model.js';
 import { Student } from '../students/student.model.js';
@@ -103,6 +107,90 @@ router.get(
     const repo = new TenantRepository(SchoolSettings, req.tenant._id);
     const settings = await repo.findOne({});
     return sendSuccess(res, { data: { tenant: req.tenant, settings } });
+  })
+);
+
+router.get(
+  '/school/subscription',
+  authorize('school_settings:view'),
+  asyncHandler(async (req, res) => {
+    const tenantId = req.tenant._id;
+    const studentRepo = new TenantRepository(Student, tenantId);
+    const employeeRepo = new TenantRepository(Employee, tenantId);
+    const memberRepo = new TenantRepository(SchoolMembership, tenantId);
+    const fileRepo = new TenantRepository(File, tenantId);
+
+    const [
+      currentSubDoc,
+      subscriptionHistory,
+      payments,
+      studentsCount,
+      staffCount,
+      activeUsersCount,
+      storageAgg
+    ] = await Promise.all([
+      req.tenant.currentSubscriptionId
+        ? Subscription.findOne({ _id: req.tenant.currentSubscriptionId, tenantId }).populate('planId').lean()
+        : Promise.resolve(null),
+      Subscription.find({ tenantId })
+        .populate('planId', 'name code monthlyPrice annualPrice currency enabledModules featureFlags maxStudents maxStaff storageAllowanceBytes trialDays')
+        .sort({ createdAt: -1 })
+        .limit(12)
+        .lean(),
+      PlatformPayment.find({ tenantId }).sort({ paidAt: -1, createdAt: -1 }).limit(20).lean(),
+      studentRepo.countDocuments({ isDeleted: false }),
+      employeeRepo.countDocuments({ isDeleted: false }),
+      memberRepo.countDocuments({ status: 'active' }),
+      fileRepo.aggregate([{ $group: { _id: null, total: { $sum: '$sizeBytes' } } }])
+    ]);
+
+    const currentSubscription = currentSubDoc || subscriptionHistory[0] || null;
+    let plan = currentSubscription?.planId && typeof currentSubscription.planId === 'object'
+      ? currentSubscription.planId
+      : null;
+
+    if (!plan) {
+      plan = await SubscriptionPlan.findOne({ code: 'standard', isActive: true }).lean();
+    }
+
+    const storageBytes = storageAgg?.[0]?.total || 0;
+    const limits = {
+      maxStudents: req.tenant.limitsSnapshot?.maxStudents || plan?.maxStudents || 0,
+      maxStaff: req.tenant.limitsSnapshot?.maxStaff || plan?.maxStaff || 0,
+      maxStorageBytes: req.tenant.limitsSnapshot?.maxStorageBytes || plan?.storageAllowanceBytes || 0
+    };
+
+    const endDate = currentSubscription?.endDate ? new Date(currentSubscription.endDate) : null;
+    const daysRemaining = endDate ? Math.ceil((endDate.getTime() - Date.now()) / 86400000) : null;
+
+    return sendSuccess(res, {
+      data: {
+        school: {
+          name: req.tenant.name,
+          subdomain: req.tenant.subdomain,
+          status: req.tenant.status,
+          suspensionReason: req.tenant.suspensionReason || ''
+        },
+        subscription: currentSubscription
+          ? {
+              ...currentSubscription,
+              daysRemaining,
+              isExpiringSoon: daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 7,
+              isExpired: daysRemaining !== null && daysRemaining < 0
+            }
+          : null,
+        plan,
+        limits,
+        usage: {
+          students: studentsCount,
+          staff: staffCount,
+          activeUsers: activeUsersCount,
+          storageBytes
+        },
+        subscriptionHistory,
+        payments
+      }
+    });
   })
 );
 

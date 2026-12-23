@@ -100,6 +100,32 @@ describe('Phase 7 Plan Gating, Multi-Channel Notifications & Branded Reports', (
       .set('Host', schoolA.host)
       .set('Authorization', `Bearer ${schoolA.token}`);
     expect(allowedBiometric.status).toBe(200);
+
+    // School subdomain tracks its own subscription plan, limits, usage, and SaaS invoices
+    const schoolSubRes = await request(app)
+      .get('/api/v1/school/subscription')
+      .set('Host', schoolA.host)
+      .set('Authorization', `Bearer ${schoolA.token}`);
+    expect(schoolSubRes.status).toBe(200);
+    expect(schoolSubRes.body.data.school.subdomain).toBe('sunrise');
+    expect(schoolSubRes.body.data.plan.code).toBe('standard');
+    expect(schoolSubRes.body.data.limits.maxStudents).toBe(2000);
+    expect(schoolSubRes.body.data.usage.activeUsers).toBeGreaterThanOrEqual(1);
+
+    // Super Admin tenant details includes student/staff/storage usage metrics
+    const tenantDetailsRes = await request(app)
+      .get(`/api/v1/platform/tenants/${schoolA.tenant._id}`)
+      .set('Host', 'admin.localhost:5000')
+      .set('Authorization', `Bearer ${saToken}`);
+    expect(tenantDetailsRes.status).toBe(200);
+    expect(tenantDetailsRes.body.data.usage).toEqual(
+      expect.objectContaining({
+        memberCount: expect.any(Number),
+        studentCount: expect.any(Number),
+        staffCount: expect.any(Number),
+        storageUsedBytes: expect.any(Number)
+      })
+    );
   });
 
   it('dispatches multi-channel notifications respecting tenant preferences and generates branded PDF/Excel reports with tenant isolation', async () => {

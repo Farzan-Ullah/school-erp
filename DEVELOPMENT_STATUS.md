@@ -23,6 +23,9 @@
 ---
 
 ## Recent Deliverables Completed (Staff Attendance Payroll, CRUD/Profile/ID Cards & Analytics)
+- **School Subdomain & Super Admin Subscription Plan Tracking:**
+  - Backend: Added tenant-scoped `GET /api/v1/school/subscription` in `school.routes.js` (plan, renewal/expiry countdown, live student/staff/storage/user counts, unlocked modules, subscription history, and SaaS invoices) and enriched `listTenants`, `getTenantDetails`, and `getPlatformDashboardStats` in `platform.service.js` with live `studentCount`, `staffCount`, and `File` storage usage metrics.
+  - Frontend: Added `SchoolSubscriptionPage.jsx` (`/settings/subscription` + sidebar link + link from `SchoolSettingsPage.jsx`) and upgraded `PlatformSchoolsPage.jsx` (expiry countdowns, usage vs limits, Track Plan details modal, and portal link) and `PlatformSubscriptionsPage.jsx` (filters, cycle/plan updates, cancellation, and SaaS invoice recording/history).
 - **Live Single-Origin Login & School Resolution Fixes (Vercel + Render Free Tier):**
   - Backend: Added `GET /api/v1/public/resolve-school?q=...` in `public.routes.js` (resolves schools by subdomain slug or case-insensitive school name) and hardened `resolveTenant.js` with `SHARED_PAAS_SUFFIXES` / `isSharedPaasHost` so `X-Tenant-Subdomain` works seamlessly across shared PaaS origins without origin-mismatch errors.
   - Frontend: Increased Axios `timeout` to `65000` ms in `apiClient.js` to survive Render Free cold starts, added `localStorage.sms_auth_session` fallback + `?tenant=public` reset in `tenantContext.js`, and updated `PublicRegisterPage.jsx` and `LoginPage.jsx` to resolve school names/codes via `/public/resolve-school`, clear stale session overrides when switching between School and Super Admin modes, and show a cold-start progress indicator.

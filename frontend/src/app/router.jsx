@@ -55,6 +55,7 @@ import { HomeworkAndNoticesPage } from '../modules/homework/HomeworkAndNoticesPa
 import { ParentPortalPage } from '../modules/parent/ParentPortalPage.jsx';
 import { ReportsPage } from '../modules/reports/ReportsPage.jsx';
 import { SchoolSettingsPage } from '../modules/settings/SchoolSettingsPage.jsx';
+import { SchoolSubscriptionPage } from '../modules/settings/SchoolSubscriptionPage.jsx';
 import { RolesAndUsersPage } from '../modules/settings/RolesAndUsersPage.jsx';
 import { AuditLogsPage } from '../modules/settings/AuditLogsPage.jsx';
 
@@ -119,6 +120,7 @@ function TenantShell() {
     { to: '/homework', label: 'Homework & Notices', icon: BookMarked, show: can('homework:view') || can('announcements:view') },
     { to: '/reports', label: 'Reports & Exports', icon: BarChart3, show: can('reports:view') },
     { to: '/settings/school', label: 'School Settings', icon: Settings, show: can('school_settings:view') },
+    { to: '/settings/subscription', label: 'Subscription & Plan', icon: CreditCard, show: can('school_settings:view') },
     { to: '/settings/roles', label: 'Roles & Users', icon: Shield, show: can('roles_users:view') },
     { to: '/settings/audit-logs', label: 'Audit Logs', icon: FileText, show: can('audit_logs:view') }
   ].filter((item) => item.show);
@@ -341,6 +343,14 @@ export const router = createBrowserRouter([
         element: (
           <PermissionGuard permission="school_settings:view">
             <SchoolSettingsPage />
+          </PermissionGuard>
+        )
+      },
+      {
+        path: 'settings/subscription',
+        element: (
+          <PermissionGuard permission="school_settings:view">
+            <SchoolSubscriptionPage />
           </PermissionGuard>
         )
       },

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CreditCard, Sparkles } from 'lucide-react';
 import { apiClient, getErrorMessage } from '../../services/apiClient.js';
 import { useToast } from '../../hooks/useAppHooks.js';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Label, Skeleton } from '../../components/common/ui.jsx';
@@ -114,9 +115,17 @@ export function SchoolSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">School Settings & Branding</h1>
-        <p className="text-xs text-muted-foreground">Configure your school identity, contact info, and portal branding.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">School Settings &amp; Branding</h1>
+          <p className="text-xs text-muted-foreground">Configure your school identity, contact info, and portal branding.</p>
+        </div>
+        <Link to="/settings/subscription">
+          <Button variant="outline" size="sm">
+            <CreditCard className="h-4 w-4" />
+            View Subscription &amp; Usage
+          </Button>
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

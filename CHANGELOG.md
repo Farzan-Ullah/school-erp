@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.2] - 2026-12-23 (School Subdomain & Super Admin Subscription Tracking)
+
+### Added
+- **School Subdomain Subscription & Usage API (`backend/src/modules/tenants/school.routes.js`)**:
+  - Added `GET /api/v1/school/subscription` returning the tenant's active/trial subscription, plan limits (`maxStudents`, `maxStaff`, `maxStorageBytes`), live resource usage (`students`, `staff`, `activeUsers`, `storageBytes`), `daysRemaining` / expiry warnings, unlocked modules/features, subscription history, and tenant-scoped SaaS invoices (`PlatformPayment`).
+- **School Portal Subscription Page (`frontend/src/modules/settings/SchoolSubscriptionPage.jsx`)**:
+  - Added `/settings/subscription` route, sidebar link (`Subscription & Plan`), and quick link from `SchoolSettingsPage.jsx` so School Admins on any school subdomain can track plan status, renewal dates, resource quota bars, unlocked features, and SaaS billing invoices.
+
+### Changed
+- **Super Admin School & Subscription Tracking (`backend/src/modules/platform/platform.service.js`, `PlatformSchoolsPage.jsx`, `PlatformSubscriptionsPage.jsx`)**:
+  - Enriched `/platform/tenants` and `/platform/tenants/:id` with live `studentCount`, `staffCount`, `storageUsedBytes`, and `File` storage totals.
+  - Added expiry countdowns, usage-vs-limits display, a **Track Plan** details modal with portal link on `PlatformSchoolsPage.jsx`, and filterable subscription billing with plan/cycle switching, cancellation, and SaaS payment recording on `PlatformSubscriptionsPage.jsx`.
+
 ## [1.5.1] - 2026-12-17 (Live Vercel + Render School Login Fixes)
 
 ### Added
