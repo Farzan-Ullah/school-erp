@@ -68,11 +68,12 @@ function AuthGuard({ requiredRealm, children }) {
   }
   if (
     requiredRealm === 'tenant' &&
-    ctx.realm === 'tenant' &&
-    ctx.subdomain &&
     tenant?.subdomain &&
-    ctx.subdomain !== tenant.subdomain
+    (ctx.realm !== 'tenant' || ctx.subdomain !== tenant.subdomain)
   ) {
+    return <Navigate to={loginTarget} replace />;
+  }
+  if (requiredRealm === 'platform' && ctx.realm !== 'platform') {
     return <Navigate to={loginTarget} replace />;
   }
   return children;

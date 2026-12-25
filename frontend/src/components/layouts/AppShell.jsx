@@ -7,6 +7,7 @@ import { toggleTheme } from '../../app/uiSlice.js';
 import { clearSession } from '../../app/authSlice.js';
 import { apiClient } from '../../services/apiClient.js';
 import { cn } from '../../utils/cn.js';
+import { isSingleOriginHost } from '../../utils/tenantContext.js';
 
 export function AppShell({ title, subtitle, navItems, logoUrl }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -36,6 +37,9 @@ export function AppShell({ title, subtitle, navItems, logoUrl }) {
       // ignore logout error and clear local session
     } finally {
       dispatch(clearSession());
+      if (isSingleOriginHost()) {
+        window.sessionStorage.removeItem('dev_subdomain_override');
+      }
       navigate('/login');
     }
   }

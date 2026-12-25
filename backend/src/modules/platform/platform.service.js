@@ -183,7 +183,9 @@ export async function getPlatformDashboardStats() {
         }
       }
     ]),
-    File.aggregate([{ $group: { _id: null, total: { $sum: '$sizeBytes' } } }]),
+    File.aggregate([{ $group: { _id: null, total: { $sum: '$sizeBytes' } } }], {
+      bypassTenantScope: true
+    }),
     Tenant.find().sort({ createdAt: -1 }).limit(5).lean()
   ]);
 

@@ -17,27 +17,11 @@ export function isSingleOriginHost(hostname = window.location.hostname) {
   return SINGLE_ORIGIN_FREE_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
-function getPersistedSessionContext() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem('sms_auth_session');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.accessToken) return null;
-    if (parsed.realm === 'platform') return ADMIN_SUBDOMAIN;
-    if (parsed.realm === 'tenant' && parsed.tenant?.subdomain) {
-      return String(parsed.tenant.subdomain).toLowerCase();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export function resolveFrontendContext(hostname = window.location.hostname) {
   const host = String(hostname).toLowerCase();
 
-  // Support query/storage tenant switching on localhost & single-origin free cloud hosts (Vercel, Netlify, Render)
+  // Support query/sessionStorage tenant switching on localhost & single-origin free cloud hosts (Vercel, Netlify, Render)
+  // Intentionally do NOT fall back to localStorage auth session so opening the bare URL in a new tab stays public.
   if (isSingleOriginHost(host)) {
     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const queryTenant = params ? params.get('tenant') : null;
@@ -52,8 +36,7 @@ export function resolveFrontendContext(hostname = window.location.hostname) {
 
     const override =
       queryTenant ||
-      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dev_subdomain_override') : null) ||
-      getPersistedSessionContext();
+      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dev_subdomain_override') : null);
 
     if (override) {
       const normalized = override.trim().toLowerCase();

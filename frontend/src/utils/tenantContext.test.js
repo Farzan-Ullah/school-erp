@@ -4,6 +4,7 @@ import { isSingleOriginHost, resolveFrontendContext } from '../utils/tenantConte
 describe('resolveFrontendContext', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   it('resolves apex localhost to public realm', () => {
@@ -31,5 +32,18 @@ describe('resolveFrontendContext', () => {
       realm: 'platform',
       subdomain: 'admin'
     });
+  });
+
+  it('does not fall back to a persisted localStorage auth session on single-origin hosts', () => {
+    window.localStorage.setItem(
+      'sms_auth_session',
+      JSON.stringify({
+        realm: 'tenant',
+        accessToken: 'stale-token',
+        tenant: { subdomain: 'sunrise' }
+      })
+    );
+    expect(resolveFrontendContext('mysms.vercel.app')).toEqual({ realm: 'public', subdomain: null });
+    expect(resolveFrontendContext('localhost')).toEqual({ realm: 'public', subdomain: null });
   });
 });

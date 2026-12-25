@@ -14,7 +14,7 @@ import {
   FileText
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { apiClient } from '../../services/apiClient.js';
+import { apiClient, getErrorMessage } from '../../services/apiClient.js';
 import {
   Badge,
   Button,
@@ -69,7 +69,7 @@ function PlatformStatCard({ title, value, subtitle, icon: Icon, accent = 'defaul
 }
 
 export function PlatformDashboardPage() {
-  const { data: stats, isLoading, isFetching, refetch } = useQuery({
+  const { data: stats, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['platform-dashboard-stats'],
     queryFn: async () => (await apiClient.get('/platform/dashboard/stats')).data.data
   });
@@ -85,6 +85,28 @@ export function PlatformDashboardPage() {
         </div>
         <Skeleton className="h-72 w-full" />
       </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Card className="border-destructive/40 bg-destructive/5">
+        <CardContent className="flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+            <div>
+              <h2 className="text-sm font-semibold text-destructive">Failed to load platform analytics</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {getErrorMessage(error, 'Unable to fetch dashboard statistics. Please try again.')}
+              </p>
+            </div>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 

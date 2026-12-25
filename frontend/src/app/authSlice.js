@@ -1,10 +1,23 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { isSingleOriginHost } from '../utils/tenantContext.js';
 
 const STORAGE_KEY = 'sms_auth_session';
 
+function getAuthStorage() {
+  if (typeof window === 'undefined') return null;
+  // On single-origin hosts (e.g. *.vercel.app, localhost), isolate sessions per tab via sessionStorage
+  // so opening the bare link in a new tab does not auto-open the previously logged-in tenant.
+  return isSingleOriginHost() ? window.sessionStorage : window.localStorage;
+}
+
 function loadInitialSession() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const storage = getAuthStorage();
+    if (!storage) return null;
+    if (isSingleOriginHost()) {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {
@@ -36,7 +49,7 @@ const authSlice = createSlice({
       state.tenant = tenant;
       state.roles = roles;
       state.permissions = permissions;
-      window.localStorage.setItem(
+      getAuthStorage()?.setItem(
         STORAGE_KEY,
         JSON.stringify({ realm, accessToken, refreshToken, user, tenant, roles, permissions })
       );
@@ -45,7 +58,7 @@ const authSlice = createSlice({
       state.accessToken = action.payload.accessToken;
       state.refreshToken = action.payload.refreshToken;
       const existing = loadInitialSession() || {};
-      window.localStorage.setItem(
+      getAuthStorage()?.setItem(
         STORAGE_KEY,
         JSON.stringify({
           ...existing,
@@ -62,7 +75,10 @@ const authSlice = createSlice({
       state.tenant = null;
       state.roles = [];
       state.permissions = [];
-      window.localStorage.removeItem(STORAGE_KEY);
+      getAuthStorage()?.removeItem(STORAGE_KEY);
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(STORAGE_KEY);
+      }
     }
   }
 });

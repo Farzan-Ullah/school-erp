@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { apiClient, getErrorMessage } from '../../services/apiClient.js';
 import { clearSession } from '../../app/authSlice.js';
+import { isSingleOriginHost } from '../../utils/tenantContext.js';
 import { toggleTheme } from '../../app/uiSlice.js';
 import { useToast } from '../../hooks/useAppHooks.js';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, KpiCard, Skeleton } from '../../components/common/ui.jsx';
@@ -89,6 +90,9 @@ export function ParentPortalPage() {
       // ignore
     } finally {
       dispatch(clearSession());
+      if (isSingleOriginHost()) {
+        window.sessionStorage.removeItem('dev_subdomain_override');
+      }
       navigate('/login');
     }
   }
